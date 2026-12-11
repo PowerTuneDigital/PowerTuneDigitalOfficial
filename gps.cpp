@@ -157,6 +157,9 @@ void GPS::removeNMEAmsg()
     logNMEA("Removing ZDA \r\n");
     m_serialport->write(QByteArray::fromHex("B56206010800F008000000000000075B"));  // ZDA_Off
     m_serialport->waitForBytesWritten(4000);
+    logNMEA("Removing ESF-STATUS \r\n");
+    m_serialport->write(QByteArray::fromHex("B5620601080010100000000000002F93"));  // UBX ESF-STATUS Off (dead-reckoning modules)
+    m_serialport->waitForBytesWritten(4000);
     m_timeouttimer.start(10000);
     logNMEA("Finished Removing NMEAmsg \r\n");
 }
@@ -253,9 +256,17 @@ void GPS::ProcessMessage(QByteArray messageline)
     }
 
     // Then we check if the message looks like a valid NMEA message
-    if (!messageline.startsWith("$G")) {
+    // Some u-blox modules (e.g. dead-reckoning M8U/M8L) also output binary UBX
+    // messages such as ESF-STATUS. These have no line ending, so the NMEA
+    // sentence that follows arrives glued onto the end of the binary data and
+    // the line no longer starts with "$G". Strip anything before the last "$G".
+    int nmeaStart = messageline.lastIndexOf("$G");
+    if (nmeaStart < 0) {
         // qDebug() << "Not a NMEA message" << messageline.toHex();
         return;
+    }
+    if (nmeaStart > 0) {
+        messageline = messageline.mid(nmeaStart);
     }
 
     if (m_dashboard->NMEAlog() ==1 )
